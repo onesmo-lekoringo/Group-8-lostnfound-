@@ -136,6 +136,7 @@ export function validateReport(body, { categories, places, desks, roles, today }
   let custody = "n/a";
   let desk = "";
   let handIn = "";
+  let matchedLostRef = "";
   if (kind === "found") {
     handIn = body.handIn === "finder" || body.handIn === "desk" ? body.handIn : "";
     if (!handIn) errors.handIn = "Say whether a security desk has the item or you still do.";
@@ -145,6 +146,11 @@ export function validateReport(body, { categories, places, desks, roles, today }
       custody = "desk";
     } else if (handIn === "finder") {
       custody = "finder";
+    }
+    const candidate = clean(body.matchedLostRef, 24);
+    if (candidate) {
+      if (validRef(candidate)) matchedLostRef = candidate;
+      else errors.matchedLostRef = "Choose a valid lost report reference.";
     }
   }
 
@@ -166,6 +172,7 @@ export function validateReport(body, { categories, places, desks, roles, today }
       custody,
       desk,
       handIn,
+      matchedLostRef,
     },
   };
 }
@@ -183,15 +190,19 @@ export function validateClaim(body) {
   return { ok: Object.keys(errors).length === 0, errors, value: { name, contact, studentId, proof } };
 }
 
-export function validateLead(body) {
+export function validateLead(body, { today } = {}) {
   const errors = {};
   const name = clean(body.name, 80);
   const contact = clean(body.contact, 80);
   const message = clean(body.message, 500);
+  const seenOn = clean(body.seenOn, 10);
   if (name.length < 2) errors.name = "Enter your name.";
   if (!validContact(contact)) errors.contact = "Enter a phone number or email.";
+  if (seenOn && (!/^\d{4}-\d{2}-\d{2}$/.test(seenOn) || (today && seenOn > today))) {
+    errors.seenOn = "Choose a date that is today or earlier.";
+  }
   if (message.length < 12) errors.message = "Say where and when you saw it.";
-  return { ok: Object.keys(errors).length === 0, errors, value: { name, contact, message } };
+  return { ok: Object.keys(errors).length === 0, errors, value: { name, contact, seenOn, message } };
 }
 
 export function validateRelease(body) {
@@ -236,8 +247,14 @@ export function suggest(item, items) {
       const shown = shared.slice(0, 2).map((word) => `“${word}”`).join(", ");
       reasons.push(`Both mention ${shown}`);
     }
+    const linked = (item.matchedLostRef && item.matchedLostRef === other.ref)
+      || (other.matchedLostRef && other.matchedLostRef === item.ref);
+    if (linked) {
+      score += 10;
+      reasons.unshift("Linked by the finder");
+    }
     if (other.status === "open" || other.status === "review") score += 1;
-    const strong = shared.length > 0 || item.place === other.place;
+    const strong = linked || shared.length > 0 || item.place === other.place;
     if (score >= 5 && strong && reasons.length) out.push({ item: other, score, reasons });
   }
   out.sort((a, b) => b.score - a.score || (a.item.createdAt < b.item.createdAt ? 1 : -1));

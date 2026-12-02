@@ -122,17 +122,25 @@
 
   async function renderReport() {
     await loadBase();
+    const lostData = await api("/api/lost/open");
+    const openLost = lostData.items || [];
     app.innerHTML = `
       <div class="page-heading"><p class="eyebrow">Create a report</p><h1>Report an item</h1></div>
       <form id="report-form" class="form-grid">
         <fieldset><legend>Item type</legend><label><input type="radio" name="kind" value="lost" checked> I lost it</label><label><input type="radio" name="kind" value="found"> I found it</label></fieldset>
-        <label>Item name<input name="title" required minlength="3"></label>
         <label>Category<select name="category" required>${catalog.categories.map((value) => `<option>${escapeHtml(value)}</option>`).join("")}</select></label>
-        <label>Colour<input name="color"></label>
-        <label class="wide">Description<textarea name="description" required minlength="12"></textarea></label>
-        <label>Place<select name="place" required>${catalog.places.map((value) => `<option>${escapeHtml(value)}</option>`).join("")}</select></label>
-        <label>Location detail<input name="detail"></label>
+        <fieldset class="wide found-options" hidden><legend>Match an open lost report (optional)</legend>
+          <label>Select a pre-listed lost item if it matches what you found
+            <select name="matchedLostRef" id="matched-lost-select"></select>
+          </label>
+          <p id="matched-lost-hint" class="quiet" style="margin:8px 0 0;font-size:0.9rem;"></p>
+        </fieldset>
+        <label class="wide">Item name<input name="title" required minlength="3" placeholder="e.g. Black HP laptop, blue student ID…"></label>
+        <label>Colour<input name="color" placeholder="e.g. Black, silver, navy…"></label>
         <label>Date<input type="date" name="occurredOn" max="${catalog.today}" value="${catalog.today}" required></label>
+        <label class="wide">Description<textarea name="description" required minlength="12" placeholder="Distinguishing marks, stickers, contents, or details someone could recognise…"></textarea></label>
+        <label>Place<select name="place" required>${catalog.places.map((value) => `<option>${escapeHtml(value)}</option>`).join("")}</select></label>
+        <label>Location detail<input name="detail" placeholder="e.g. Level 2, Lab 9, front row…"></label>
         <label>Your name<input name="reporterName" required></label>
         <label>Your role<select name="reporterRole" required>${catalog.roles.map((value) => `<option>${escapeHtml(value)}</option>`).join("")}</select></label>
         <label>Phone or email<input name="reporterContact" required></label>
@@ -146,25 +154,75 @@
         <p id="form-message" class="wide form-message"></p>
       </form>`;
     const form = document.getElementById("report-form");
-    const foundOptions = form.querySelector(".found-options");
+    const foundSections = form.querySelectorAll(".found-options");
+    const categorySelect = form.querySelector('[name="category"]');
+    const lostSelect = document.getElementById("matched-lost-select");
+    const lostHint = document.getElementById("matched-lost-hint");
+
+    function populateLostOptions() {
+      const selectedCat = categorySelect.value;
+      const inCategory = openLost.filter((item) => item.category === selectedCat);
+      const others = openLost.filter((item) => item.category !== selectedCat);
+      const current = lostSelect.value;
+      const makeOpt = (item) => `<option value="${escapeHtml(item.ref)}">${escapeHtml(item.title)} (${escapeHtml(item.ref)} · ${escapeHtml(item.place)})</option>`;
+      let html = `<option value="">None — log as a new found item</option>`;
+      if (inCategory.length) {
+        html += `<optgroup label="Open lost items in ${escapeHtml(selectedCat)}">${inCategory.map(makeOpt).join("")}</optgroup>`;
+      }
+      if (others.length) {
+        html += `<optgroup label="Other open lost items">${others.map(makeOpt).join("")}</optgroup>`;
+      }
+      lostSelect.innerHTML = html;
+      if (openLost.some((item) => item.ref === current)) lostSelect.value = current;
+      if (!lostSelect.value) {
+        lostHint.textContent = inCategory.length
+          ? `${inCategory.length} open lost ${inCategory.length === 1 ? "report" : "reports"} in ${selectedCat}. Picking one will pre-fill item details and link both records.`
+          : "No open lost reports in this category yet — you can still pick from other categories or log a new item.";
+      }
+    }
+
+    populateLostOptions();
+    categorySelect.addEventListener("change", populateLostOptions);
+
+    lostSelect.addEventListener("change", () => {
+      const match = openLost.find((item) => item.ref === lostSelect.value);
+      if (!match) {
+        populateLostOptions();
+        return;
+      }
+      form.querySelector('[name="title"]').value = match.title;
+      if (catalog.categories.includes(match.category)) categorySelect.value = match.category;
+      if (match.color) form.querySelector('[name="color"]').value = match.color;
+      if (catalog.places.includes(match.place)) form.querySelector('[name="place"]').value = match.place;
+      lostHint.innerHTML = `Pre-filled from lost report <strong>${escapeHtml(match.ref)}</strong> (<a href="/items/${encodeURIComponent(match.ref)}" data-link>view report</a>). Add where you found it and any details below.`;
+    });
+
     form.querySelectorAll('[name="kind"]').forEach((radio) => radio.addEventListener("change", () => {
-      foundOptions.hidden = radio.value !== "found" || !radio.checked;
+      const hide = radio.value !== "found" || !radio.checked;
+      foundSections.forEach((section) => { section.hidden = hide; });
     }));
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const message = document.getElementById("form-message");
-      const values = Object.fromEntries(new FormData(event.currentTarget));
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const values = Object.fromEntries(new FormData(form));
+      submitBtn.disabled = true;
+      message.textContent = "Submitting…";
       try {
         const result = await api("/api/report", {
           method: "POST",
           body: JSON.stringify(values),
         });
-        message.textContent = `Report submitted. Reference: ${result.ref}`;
-        event.currentTarget.reset();
+        form.reset();
+        foundSections.forEach((section) => { section.hidden = true; });
+        populateLostOptions();
+        message.innerHTML = `Report submitted. Reference: <strong>${escapeHtml(result.ref)}</strong> · <a href="/items/${encodeURIComponent(result.ref)}" data-link>View item</a>`;
       } catch (error) {
         message.textContent = error.errors
           ? Object.values(error.errors).join(" ")
           : (error.error || "Could not submit the report.");
+      } finally {
+        submitBtn.disabled = false;
       }
     });
   }
@@ -203,21 +261,27 @@
   function showLeadForm(id) {
     document.getElementById("action-panel").innerHTML = `<form id="action-form" class="form-grid"><h2>Send a sighting</h2>
       <label>Name<input name="name" required></label><label>Phone or email<input name="contact" required></label>
-      <label class="wide">Where and when<textarea name="message" required minlength="12"></textarea></label>
+      <label>Date seen<input type="date" name="seenOn" max="${catalog.today}" value="${catalog.today}" required></label>
+      <label class="wide">Where and details<textarea name="message" required minlength="12" placeholder="Where on campus did you see it, and around what time?"></textarea></label>
       <button class="button gold wide" type="submit">Send note</button><p class="form-message wide" id="form-message"></p></form>`;
     bindActionForm("action-form", `/api/items/${id}/lead`, "Sighting sent.");
   }
 
   function bindActionForm(formId, url, successMessage) {
-    document.getElementById(formId).addEventListener("submit", async (event) => {
+    const form = document.getElementById(formId);
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const message = document.getElementById("form-message");
+      const submitBtn = form.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
       try {
-        await api(url, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+        await api(url, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+        form.reset();
         message.textContent = successMessage;
-        event.currentTarget.reset();
       } catch (error) {
         message.textContent = error.errors ? Object.values(error.errors).join(" ") : (error.error || "Could not submit.");
+      } finally {
+        submitBtn.disabled = false;
       }
     });
   }
@@ -272,6 +336,12 @@
 
   async function render() {
     const path = location.pathname.replace(/\/+$/, "") || "/";
+    document.querySelectorAll(".main-nav a").forEach((link) => {
+      const href = link.getAttribute("href");
+      const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
     try {
       if (path === "/") await renderHome();
       else if (path === "/items") await renderItems();

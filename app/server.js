@@ -71,6 +71,15 @@ app.get("/api/catalog", (_req, res) => {
   res.json({ categories, places, desks, roles, today: todayISO() });
 });
 
+app.get("/api/lost/open", (_req, res) => {
+  const data = load();
+  const openLost = sortItems(
+    data.items.filter((item) => item.kind === "lost" && item.status === "open"),
+    "newest",
+  );
+  res.json({ items: openLost.map(publicItem) });
+});
+
 app.get("/api/items", (req, res) => {
   const data = load();
   const query = {
@@ -112,11 +121,15 @@ app.post("/api/report", (req, res) => {
     const year = todayISO().slice(0, 4);
     const ref = `${parsed.value.kind === "found" ? "OB" : "LST"}-${year}-${number}`;
     const now = new Date().toISOString();
-    const { handIn: _handIn, ...stored } = parsed.value;
+    const { handIn: _handIn, matchedLostRef, ...stored } = parsed.value;
+    const linkedLost = stored.kind === "found" && matchedLostRef
+      ? data.items.find((entry) => entry.ref === matchedLostRef && entry.kind === "lost")
+      : null;
     const item = {
       id: ref,
       ref,
       ...stored,
+      matchedLostRef: linkedLost ? linkedLost.ref : "",
       status: "open",
       createdAt: now,
       returnedAt: null,
@@ -127,12 +140,18 @@ app.post("/api/report", (req, res) => {
         at: now,
         text: stored.kind === "found"
           ? stored.custody === "desk"
-            ? `Logged as found and held at ${stored.desk}. Reference ${ref} issued.`
-            : `Logged as found. The finder still has it. Reference ${ref} issued.`
+            ? `Logged as found and held at ${stored.desk}. Reference ${ref} issued.${linkedLost ? ` Linked to lost report ${linkedLost.ref}.` : ""}`
+            : `Logged as found. The finder still has it. Reference ${ref} issued.${linkedLost ? ` Linked to lost report ${linkedLost.ref}.` : ""}`
           : `Logged as a lost report. Reference ${ref} issued.`,
       }],
     };
     data.items.push(item);
+    if (linkedLost) {
+      linkedLost.events.push({
+        at: now,
+        text: `A finder logged a possible matching found item (${ref}).`,
+      });
+    }
     return item;
   });
   res.status(201).json({ item: publicItem(created), ref: created.ref });
@@ -161,7 +180,7 @@ app.post("/api/items/:id/claim", (req, res) => {
 });
 
 app.post("/api/items/:id/lead", (req, res) => {
-  const parsed = validateLead(req.body);
+  const parsed = validateLead(req.body, { today: todayISO() });
   if (!parsed.ok) return res.status(400).json({ errors: parsed.errors });
   const result = mutate((data) => {
     const item = data.items.find((entry) => entry.id === req.params.id);
@@ -173,7 +192,10 @@ app.post("/api/items/:id/lead", (req, res) => {
       ...parsed.value,
       createdAt: now,
     });
-    item.events.push({ at: now, text: "Someone sent the desk a note about this lost item." });
+    const noteText = parsed.value.seenOn
+      ? `Someone sent the desk a sighting note (seen on ${parsed.value.seenOn}).`
+      : "Someone sent the desk a note about this lost item.";
+    item.events.push({ at: now, text: noteText });
     return { ok: true };
   });
   res.status(result.ok ? 201 : 409).json(result);
@@ -275,7 +297,7 @@ app.use((error, _req, res, _next) => {
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || "0.0.0.0";
 const server = app.listen(port, host, () => {
-  console.log(`Lost & Found register listening on ${host}:${port}`);
+  console.log(`Not Lost register listening on ${host}:${port}`);
 });
 server.on("error", (error) => {
   console.error(error);

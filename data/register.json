@@ -1,9 +1,9 @@
 {
-  "savedAt": "2026-11-19T05:00:00.000Z",
+  "savedAt": "2026-12-02T07:28:58.352Z",
   "settings": {
     "deskCode": "2468",
     "campus": "USIU-Africa",
-    "nextNumber": 1045,
+    "nextNumber": 1051,
     "catalog": {
       "categories": [
         "Electronics",
@@ -560,6 +560,70 @@
           "text": "The lost report was marked resolved."
         }
       ]
+    },
+    {
+      "id": "OB-2026-1045",
+      "ref": "OB-2026-1045",
+      "kind": "found",
+      "title": "black berry",
+      "category": "Electronics",
+      "color": "blue",
+      "description": "its heavy, it has a keyboard and a screen",
+      "place": "Student Center",
+      "detail": "inside the building",
+      "occurredOn": "2026-12-02",
+      "reporterName": "onesmo",
+      "reporterRole": "Student",
+      "studentId": "674508",
+      "reporterContact": "0796127738",
+      "custody": "finder",
+      "desk": "",
+      "status": "open",
+      "createdAt": "2026-12-02T06:53:04.636Z",
+      "returnedAt": null,
+      "returnedTo": "",
+      "returnedToId": "",
+      "releaseNote": "",
+      "events": [
+        {
+          "at": "2026-12-02T06:53:04.636Z",
+          "text": "Logged as found. The finder still has it. Reference OB-2026-1045 issued."
+        }
+      ]
+    },
+    {
+      "id": "LST-2026-1050",
+      "ref": "LST-2026-1050",
+      "kind": "lost",
+      "title": "iphone 18 pro max",
+      "category": "Electronics",
+      "color": "burgundy",
+      "description": "its new, with an anime cover(demon slayer) and also the home screen pic is a beautiful woman",
+      "place": "Student Center",
+      "detail": "lab 9",
+      "occurredOn": "2026-12-02",
+      "reporterName": "onesmo",
+      "reporterRole": "Student",
+      "studentId": "674508",
+      "reporterContact": "0796127738",
+      "custody": "n/a",
+      "desk": "",
+      "status": "open",
+      "createdAt": "2026-12-02T07:13:51.316Z",
+      "returnedAt": null,
+      "returnedTo": "",
+      "returnedToId": "",
+      "releaseNote": "",
+      "events": [
+        {
+          "at": "2026-12-02T07:13:51.316Z",
+          "text": "Logged as a lost report. Reference LST-2026-1050 issued."
+        },
+        {
+          "at": "2026-12-02T07:28:58.351Z",
+          "text": "Someone sent the desk a sighting note (seen on 2026-12-02)."
+        }
+      ]
     }
   ],
   "claims": [
@@ -605,6 +669,15 @@
       "contact": "0712 000 512",
       "message": "I saw a Casio fx calculator on the windowsill in Lecture Theatre 2 on Tuesday afternoon.",
       "createdAt": "2026-11-18T13:05:00.000Z"
+    },
+    {
+      "id": "LED-b71f6f",
+      "itemId": "LST-2026-1050",
+      "name": "onesmo",
+      "contact": "0796127738",
+      "seenOn": "2026-12-02",
+      "message": "at the freida brown in the evening",
+      "createdAt": "2026-12-02T07:28:58.351Z"
     }
   ]
 }
